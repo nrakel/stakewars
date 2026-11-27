@@ -52,6 +52,7 @@ import {
   TowerError
 } from "./tower/service.js";
 import type { MarketKey, SportKey } from "../shared/types.js";
+import { wagerIntentMatchesLine } from "./wagerValidation.js";
 
 const registerSchema = z.object({
   username: usernameSchema,
@@ -132,7 +133,12 @@ const placeWagerSchema = z.object({
       gameLineId: z.string().uuid(),
       selectedTeam: z.string().min(1).max(120),
       expectedSpread: z.string().max(40).optional(),
-      expectedOddsAmerican: z.number().int().optional()
+      expectedOddsAmerican: z.number().int().optional(),
+      sport: z.enum(["MLB", "NHL", "NFL", "NBA", "NCAAMB", "NCAAF", "EPL", "WORLDCUP"]),
+      startsAt: z.string().datetime(),
+      awayTeam: z.string().min(1).max(120),
+      homeTeam: z.string().min(1).max(120),
+      marketKey: z.enum(["spreads", "h2h", "totals"])
     })
   ).min(1).max(8)
 });
@@ -7346,6 +7352,12 @@ export const registerRoutes = (router: Router) => {
           }
           if (leg.selectedTeam !== requestedLine.favorite_team) {
             throw new WagerValidationError("Selected outcome is not available", "OUTCOME_UNAVAILABLE");
+          }
+          if (!wagerIntentMatchesLine(leg, requestedLine)) {
+            throw new WagerValidationError(
+              "The selected line no longer matches the sport and matchup shown in your bet slip. Refresh the lines and select the wager again.",
+              "LINE_UNAVAILABLE"
+            );
           }
           let currentLine = requestedLine;
           if (!requestedLine.is_active) {

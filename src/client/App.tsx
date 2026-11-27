@@ -54,11 +54,11 @@ type SlipLeg = {
   selectedTeam: string;
   expectedSpread: string;
   expectedOddsAmerican: number;
-  sport?: GameLine["sport"];
-  startsAt?: string;
-  awayTeam?: string;
-  homeTeam?: string;
-  marketKey?: GameLine["marketKey"];
+  sport: GameLine["sport"];
+  startsAt: string;
+  awayTeam: string;
+  homeTeam: string;
+  marketKey: GameLine["marketKey"];
 };
 
 type BonusFulfillmentForm = {
@@ -3079,10 +3079,12 @@ function App() {
       return;
     }
     const selectedLine = lineForId(line.id);
+    if (!selectedLine) {
+      setNotice("That line is no longer available. Refresh and select it again.");
+      return;
+    }
     setSlip((current) => {
-      const conflictIds = selectedLine
-        ? current.filter((leg) => conflictsWithLine(selectedLine, lineForId(leg.gameLineId))).map((leg) => leg.gameLineId)
-        : [];
+      const conflictIds = current.filter((leg) => conflictsWithLine(selectedLine, lineForId(leg.gameLineId))).map((leg) => leg.gameLineId);
       const nextSlip = current.filter((leg) => !conflictIds.includes(leg.gameLineId));
       if (conflictIds.length > 0) {
         setSingleStakes((stakes) => {
@@ -3113,11 +3115,11 @@ function App() {
         selectedTeam: line.team,
         expectedSpread: line.spread,
         expectedOddsAmerican: line.oddsAmerican,
-        sport: selectedLine?.sport,
-        startsAt: selectedLine?.startsAt,
-        awayTeam: selectedLine?.awayTeam,
-        homeTeam: selectedLine?.homeTeam,
-        marketKey: selectedLine?.marketKey
+        sport: selectedLine.sport,
+        startsAt: selectedLine.startsAt,
+        awayTeam: selectedLine.awayTeam,
+        homeTeam: selectedLine.homeTeam,
+        marketKey: selectedLine.marketKey
       }];
     });
   };
@@ -5788,7 +5790,7 @@ function App() {
                               <X size={16} />
                             </button>
                           </div>
-                          {line && <small>{line.awayTeam} @ {line.homeTeam}</small>}
+                          {line && <small>{line.sport} · {line.awayTeam} @ {line.homeTeam}</small>}
                         </div>
                         {kind === "straight" && (
                           <div className="single-stake-row">
