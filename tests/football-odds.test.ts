@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { eventKey, scoreLine, scoreNcaambSpreadLine } from "../src/server/ai.js";
+import { eventKey, ncaambProfileMarginAdjustment, scoreLine, scoreNcaambSpreadLine } from "../src/server/ai.js";
 import { nflSeasonWeek } from "../src/server/betting.js";
 import {
   footballEventIdentity,
@@ -121,6 +121,16 @@ test("NCAAMB model converts projected margin edge into spread confidence", () =>
   assert.ok(scored.confidence > 0.6);
   assert.ok(scored.reasons.includes("Projected margin clears the listed spread"));
   assert.equal(scored.features.injuryDataAvailable, false);
+});
+
+test("NCAAMB profile weighting increases progressively only after the tested threshold", () => {
+  assert.equal(ncaambProfileMarginAdjustment(0.24), 0);
+  assert.equal(ncaambProfileMarginAdjustment(0.25), 0.5);
+  assert.equal(ncaambProfileMarginAdjustment(0.5), 1);
+  assert.equal(ncaambProfileMarginAdjustment(0.75), 1.75);
+  assert.equal(ncaambProfileMarginAdjustment(1), 2.5);
+  assert.equal(ncaambProfileMarginAdjustment(-1), -2.5);
+  assert.equal(ncaambProfileMarginAdjustment(3), 4);
 });
 
 test("settlement start matching tolerates a kickoff change across UTC midnight", () => {

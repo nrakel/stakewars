@@ -6,6 +6,7 @@ import { query, transaction } from "./db.js";
 import { footballTeamKey } from "./odds.js";
 import { refreshNbaContext } from "./nba-context.js";
 import { collegeEventKey, collegeTeamKey, fetchCollegeScheduleEventKeys, primeCollegeTeamAliases } from "./collegeTeams.js";
+import { getNcaambMatchupAnalysis, type NcaambMatchupAnalysis } from "./ncaambMatchupAnalysis.js";
 
 export const legacyModelVersion = "phase3-context-heuristic-v6";
 export const modelVersion = "phase3-context-heuristic-v9";
@@ -335,9 +336,27 @@ export type NcaambHeuristicContext = {
   projectedMargin: number;
   listedSpread: number;
   projectedMarginVsSpread: number;
+  profileComparisonIndex: number | null;
+  profileScoringComparison: number | null;
+  profileShootingComparison: number | null;
+  profileMarginAdjustment: number;
   dataCompleteness: number;
   injuryDataAvailable: false;
 } & MarketMovementContext;
+
+export const ncaambProfileMarginAdjustment = (comparisonIndex: number | null) => {
+  if (comparisonIndex === null || !Number.isFinite(comparisonIndex)) return 0;
+  const magnitude = Math.abs(comparisonIndex);
+  if (magnitude < 0.25) return 0;
+  const points = magnitude < 0.5
+    ? 0.5
+    : magnitude < 0.75
+      ? 1
+      : magnitude < 1
+        ? 1.75
+        : Math.min(4, 2.5 + (magnitude - 1) * 0.75);
+  return Math.sign(comparisonIndex) * points;
+};
 
 type NhlHeuristicContext = {
   selectedGamesPlayed: number | null;
@@ -1997,6 +2016,8 @@ export const scoreNcaambSpreadLine = (
   if ((context?.restDaysDiff ?? 0) >= 2) reasons.push("Rest advantage");
   else if ((context?.restDaysDiff ?? 0) <= -2) reasons.push("Rest disadvantage");
   if ((context?.homeCourtAdjustment ?? 0) > 0) reasons.push("Home-court advantage");
+  if ((context?.profileComparisonIndex ?? 0) >= 0.25) reasons.push("Season scoring and shooting profile supports the pick");
+  else if ((context?.profileComparisonIndex ?? 0) <= -0.25) reasons.push("Season scoring and shooting profile opposes the pick");
   if (completeness < 0.5) reasons.push("Limited early-season college sample");
 
   fair = clamp(fair, 0.22, 0.78);
@@ -2014,7 +2035,7 @@ export const scoreNcaambSpreadLine = (
       isFavorite: Number(line.spread) < 0,
       isMoneyline: false,
       marketCompleteness: eventMarketCounts.get(eventKey(line)) ?? 1,
-      modelVersion: options.modelVersion, modelProfile: "ncaamb-spread-v1",
+      modelVersion: options.modelVersion, modelProfile: "ncaamb-spread-v2",
       confidenceBucket: confidenceBucket(fair), decimalOdds: americanToDecimal(line.odds_american),
       ...context
     },
@@ -3209,6 +3230,15 @@ export const buildNcaambContexts = async (client: pg.PoolClient, lines: Candidat
     }]);
   }
   const power = new Map([...history].map(([team, games]) => [team, ncaambForm(games, 20)?.margin ?? 0]));
+  const profileAnalyses = new Map<string, NcaambMatchupAnalysis | null>();
+  await Promise.all([...new Set(collegeLines.map((line) => dateOnly(line.starts_at)))].map(async (date) => {
+    try {
+      profileAnalyses.set(date, await getNcaambMatchupAnalysis(date));
+    } catch (error) {
+      console.warn(`NCAAMB profile analysis unavailable for ${date}:`, (error as Error).message);
+      profileAnalyses.set(date, null);
+    }
+  }));
   const contexts = new Map<string, NcaambHeuristicContext>();
   for (const line of collegeLines) {
     const startsOn = dateOnly(line.starts_at);
@@ -3234,8 +3264,16 @@ export const buildNcaambContexts = async (client: pg.PoolClient, lines: Candidat
     const recentMargin = (selected10?.margin ?? 0) - (opponent10?.margin ?? 0);
     const shortFormMargin = (selected5?.margin ?? 0) - (opponent5?.margin ?? 0);
     const restAdjustment = clamp((restDaysDiff ?? 0) * 0.35, -1.5, 1.5);
+    const profile = profileAnalyses.get(startsOn)?.comparisons.find((comparison) =>
+      collegeTeamKey("NCAAMB", comparison.team) === selectedKey
+      && collegeTeamKey("NCAAMB", comparison.opponent) === opponentKey
+      && comparison.games >= 5
+      && comparison.opponentGames >= 5
+    );
+    const profileComparisonIndex = profile?.comparisonIndex ?? null;
+    const profileMarginAdjustment = ncaambProfileMarginAdjustment(profileComparisonIndex);
     const projectedMargin = recentMargin * 0.65 + shortFormMargin * 0.2 + (sosDiff ?? 0) * 0.15
-      + homeCourtAdjustment + restAdjustment;
+      + homeCourtAdjustment + restAdjustment + profileMarginAdjustment;
     const listedSpread = Number(line.spread);
     const sampleCompleteness = Math.min(Math.min(selectedGames.length, opponentGames.length) / 10, 1);
     const availableComponents = [selected10, opponent10, selectedSos, opponentSos, selectedRestDays, opponentRestDays]
@@ -3254,6 +3292,10 @@ export const buildNcaambContexts = async (client: pg.PoolClient, lines: Candidat
       opponentMarginVolatility10: opponent10?.volatility ?? null,
       homeCourtAdjustment, projectedMargin, listedSpread,
       projectedMarginVsSpread: projectedMargin + listedSpread,
+      profileComparisonIndex,
+      profileScoringComparison: profile?.scoringComparison ?? null,
+      profileShootingComparison: profile?.shootingComparison ?? null,
+      profileMarginAdjustment,
       dataCompleteness: sampleCompleteness * (availableComponents / 6),
       injuryDataAvailable: false,
       openingOddsAmerican: movement?.openingOddsAmerican ?? null,
