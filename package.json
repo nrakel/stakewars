@@ -65,6 +65,8 @@
     "ai:daily-model-report:prod": "node dist/scripts/daily-model-performance-report.js",
     "ai:compare": "tsx scripts/compare-ai-variants.ts",
     "ai:compare:prod": "node dist/scripts/compare-ai-variants.js",
+    "backtest:ncaamb-profile": "tsx scripts/backtest-ncaamb-profile.ts",
+    "backtest:ncaamb-profile:prod": "node dist/scripts/backtest-ncaamb-profile.js",
     "settle:mlb": "tsx scripts/settle-mlb.ts",
     "settle:mlb:prod": "node dist/scripts/settle-mlb.js",
     "settle:nfl": "tsx scripts/settle-nfl.ts",
