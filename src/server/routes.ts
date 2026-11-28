@@ -53,6 +53,7 @@ import {
 } from "./tower/service.js";
 import type { MarketKey, SportKey } from "../shared/types.js";
 import { wagerIntentMatchesLine } from "./wagerValidation.js";
+import { getNcaambMatchupAnalysis } from "./ncaambMatchupAnalysis.js";
 
 const registerSchema = z.object({
   username: usernameSchema,
@@ -5007,6 +5008,15 @@ export const registerRoutes = (router: Router) => {
         settledPicks: audit.summary[0]?.picks ?? 0
       });
       res.json(audit);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/admin/ncaamb-matchups", requireNateRakelAccount, async (req, res, next) => {
+    try {
+      const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(req.query.date ?? centralDate());
+      res.json(await getNcaambMatchupAnalysis(date));
     } catch (error) {
       next(error);
     }

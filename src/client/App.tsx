@@ -8,7 +8,7 @@ import "./styles.css";
 
 type AuthMode = "login" | "register";
 type AppPage = "lines" | "scoreboard" | "ai-picks" | "nfl-picks" | "daily-picks" | "survivor" | "nfl-confidence" | "tower" | "leaderboard" | "open-bets" | "history" | "rules" | "contact" | "install" | "account" | "admin";
-type AdminSection = "traffic" | "support" | "survivor" | "eligibility" | "prizes" | "rewards" | "model" | "podcast" | "reddit" | "users";
+type AdminSection = "traffic" | "support" | "survivor" | "eligibility" | "prizes" | "rewards" | "model" | "ncaamb" | "podcast" | "reddit" | "users";
 type ScoreboardSport = "MLB" | "NFL" | "NBA" | "NHL" | "NCAAMB" | "NCAAF" | "EPL" | "WORLDCUP";
 type HistoryPeriod = "day" | "week" | "all";
 type LeaderboardTab = "weekly" | "confidence" | "survivor";
@@ -222,6 +222,31 @@ type AdminEligibilityResponse = {
 };
 
 type AdminSurvivorState = Pick<SurvivorState, "pool" | "currentWeekStart" | "standings">;
+
+type NcaambMatchupAnalysis = {
+  date: string;
+  throughDate: string;
+  generatedAt: string;
+  games: number;
+  comparisons: Array<{
+    eventId: string;
+    startsAt: string;
+    matchup: string;
+    team: string;
+    opponent: string;
+    games: number;
+    opponentGames: number;
+    offensivePpg: number;
+    opponentDefensivePpg: number;
+    scoringGap: number;
+    blendedPoints: number;
+    offensiveFgPct: number;
+    opponentDefensiveFgPct: number;
+    fieldGoalGap: number;
+    blendedFgPct: number;
+    comparisonIndex: number;
+  }>;
+};
 
 type SupportCategory = "account_email" | "rewards_eligibility" | "picks_scoring" | "technical_problem" | "other";
 
@@ -2070,6 +2095,10 @@ function App() {
   const [chineModelAudit, setChineModelAudit] = useState<ChineModelAudit | null>(null);
   const [chineModelAuditSport, setChineModelAuditSport] = useState<"ALL" | SportKey>("ALL");
   const [chineModelAuditNotice, setChineModelAuditNotice] = useState("");
+  const [ncaambAnalysisDate, setNcaambAnalysisDate] = useState(() => centralDate());
+  const [ncaambAnalysis, setNcaambAnalysis] = useState<NcaambMatchupAnalysis | null>(null);
+  const [ncaambAnalysisNotice, setNcaambAnalysisNotice] = useState("");
+  const [ncaambAnalysisLoading, setNcaambAnalysisLoading] = useState(false);
   const [podcastDate, setPodcastDate] = useState(() => centralDate());
   const [podcastNotice, setPodcastNotice] = useState("");
   const [podcastGenerating, setPodcastGenerating] = useState(false);
@@ -2687,6 +2716,8 @@ function App() {
       setAdminRewardWithdrawalNotice("");
       setChineModelAudit(null);
       setChineModelAuditNotice("");
+      setNcaambAnalysis(null);
+      setNcaambAnalysisNotice("");
       return;
     }
     Promise.all([
@@ -2727,6 +2758,21 @@ function App() {
       })
       .catch((err) => setUserDisplayMapNotice((err as Error).message));
   }, [token, isNateRakelAccount]);
+
+  const refreshNcaambAnalysis = async (date = ncaambAnalysisDate) => {
+    if (!token) return;
+    setNcaambAnalysisLoading(true);
+    setNcaambAnalysisNotice("");
+    try {
+      const result = await api<NcaambMatchupAnalysis>(`/admin/ncaamb-matchups?date=${encodeURIComponent(date)}`, {}, token);
+      setNcaambAnalysis(result);
+      setNcaambAnalysisDate(result.date);
+    } catch (error) {
+      setNcaambAnalysisNotice((error as Error).message);
+    } finally {
+      setNcaambAnalysisLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!token || !isNateRakelAccount) return;
@@ -6377,11 +6423,21 @@ function App() {
                 ["prizes", "Prizes"],
                 ["rewards", "Rewards"],
                 ["model", "Chine Model"],
+                ["ncaamb", "NCAAB Matchups"],
                 ["podcast", "Podcast"],
                 ["reddit", "Reddit"],
                 ["users", "Users"]
               ] as Array<[AdminSection, string]>).map(([section, label]) => (
-                <button key={section} className={adminSection === section ? "active" : ""} onClick={() => setAdminSection(section)}>
+                <button
+                  key={section}
+                  className={adminSection === section ? "active" : ""}
+                  onClick={() => {
+                    setAdminSection(section);
+                    if (section === "ncaamb" && !ncaambAnalysis && !ncaambAnalysisLoading) {
+                      void refreshNcaambAnalysis();
+                    }
+                  }}
+                >
                   {label}
                 </button>
               ))}
@@ -6933,6 +6989,66 @@ function App() {
                 <ModelAuditTable title="Top Heuristic Reasons" rows={(chineModelAudit?.reasons ?? []).slice(0, 30)} />
               </div>
               {chineModelAuditNotice && <p className={chineModelAuditNotice.includes("refreshed") ? "success" : "error"}>{chineModelAuditNotice}</p>}
+            </div>
+            )}
+            {adminSection === "ncaamb" && (
+            <div className="notification-card ncaamb-analysis-card">
+              <div>
+                <strong>NCAAB Matchup Discrepancies</strong>
+                <span>Season averages through the prior day. The comparison index standardizes and equally weights the scoring and shooting gaps; it is an analysis ranking, not a projected spread.</span>
+              </div>
+              <div className="notification-actions ncaamb-analysis-controls">
+                <label>
+                  Game date
+                  <input type="date" value={ncaambAnalysisDate} onChange={(event) => setNcaambAnalysisDate(event.target.value)} />
+                </label>
+                <button className="secondary-action" disabled={ncaambAnalysisLoading} onClick={() => void refreshNcaambAnalysis()}>
+                  {ncaambAnalysisLoading ? "Calculating..." : "Calculate matchups"}
+                </button>
+              </div>
+              {ncaambAnalysis && (
+                <small className="muted">
+                  {ncaambAnalysis.games} scheduled games • Statistics through {ncaambAnalysis.throughDate} • {ncaambAnalysis.comparisons.length} team comparisons
+                </small>
+              )}
+              <div className="user-map-table visitor-table ncaamb-analysis-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Rank</th>
+                      <th>Team / Opponent</th>
+                      <th>Off. PPG</th>
+                      <th>Opp. Def. PPG</th>
+                      <th>Points Gap</th>
+                      <th>Blended Points</th>
+                      <th>Off. FG%</th>
+                      <th>Opp. Def. FG%</th>
+                      <th>FG% Gap</th>
+                      <th>Index</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(ncaambAnalysis?.comparisons ?? []).map((row, index) => (
+                      <tr key={`${row.eventId}:${row.team}`}>
+                        <td>{index + 1}</td>
+                        <td><strong>{row.team}</strong><small>vs {row.opponent} • {row.games}/{row.opponentGames} games</small></td>
+                        <td>{row.offensivePpg.toFixed(1)}</td>
+                        <td>{row.opponentDefensivePpg.toFixed(1)}</td>
+                        <td className={row.scoringGap >= 0 ? "positive-value" : "negative-value"}>{row.scoringGap >= 0 ? "+" : ""}{row.scoringGap.toFixed(1)}</td>
+                        <td>{row.blendedPoints.toFixed(1)}</td>
+                        <td>{row.offensiveFgPct.toFixed(1)}%</td>
+                        <td>{row.opponentDefensiveFgPct.toFixed(1)}%</td>
+                        <td className={row.fieldGoalGap >= 0 ? "positive-value" : "negative-value"}>{row.fieldGoalGap >= 0 ? "+" : ""}{row.fieldGoalGap.toFixed(1)} pp</td>
+                        <td><strong>{row.comparisonIndex >= 0 ? "+" : ""}{row.comparisonIndex.toFixed(2)}</strong></td>
+                      </tr>
+                    ))}
+                    {ncaambAnalysis && ncaambAnalysis.comparisons.length === 0 && (
+                      <tr><td colSpan={10}>No matchups have sufficient season statistics for this date.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              {ncaambAnalysisNotice && <p className="error">{ncaambAnalysisNotice}</p>}
             </div>
             )}
             {adminSection === "podcast" && (

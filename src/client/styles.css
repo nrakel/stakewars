@@ -1095,6 +1095,40 @@ textarea {
   max-width: 1180px;
 }
 
+.ncaamb-analysis-card {
+  max-width: 1320px;
+}
+
+.ncaamb-analysis-controls {
+  align-items: end;
+}
+
+.ncaamb-analysis-controls label {
+  display: grid;
+  gap: 5px;
+  color: #65736d;
+  font-size: 0.82rem;
+}
+
+.ncaamb-analysis-table td:nth-child(2) {
+  min-width: 210px;
+}
+
+.ncaamb-analysis-table td:nth-child(2) small {
+  display: block;
+  margin-top: 3px;
+}
+
+.positive-value {
+  color: #177245;
+  font-weight: 700;
+}
+
+.negative-value {
+  color: #a22d2d;
+  font-weight: 700;
+}
+
 .model-audit-sports {
   width: fit-content;
   max-width: 100%;
