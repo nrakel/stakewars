@@ -6133,7 +6133,8 @@ export const registerRoutes = (router: Router) => {
           LEFT JOIN LATERAL (
             SELECT *
             FROM mlb_game_context candidate
-            WHERE candidate.starts_on = (gl.starts_at AT TIME ZONE 'UTC')::date
+            WHERE gl.sport = 'MLB'
+              AND candidate.starts_on = (gl.starts_at AT TIME ZONE 'UTC')::date
               AND regexp_replace(lower(candidate.away_team), '^(oakland|the)\\s+', '') = regexp_replace(lower(gl.away_team), '^(oakland|the)\\s+', '')
               AND regexp_replace(lower(candidate.home_team), '^(oakland|the)\\s+', '') = regexp_replace(lower(gl.home_team), '^(oakland|the)\\s+', '')
               AND abs(extract(epoch from candidate.starts_at - gl.starts_at)) <= 10800
@@ -6196,9 +6197,11 @@ export const registerRoutes = (router: Router) => {
         overLine: null | { id: string; team: string; spread: string; oddsAmerican: number };
         underLine: null | { id: string; team: string; spread: string; oddsAmerican: number };
       }>();
+      const sourceRowByEventKey = new Map<string, (typeof result.rows)[number]>();
 
       for (const row of result.rows) {
         const eventKey = gameEventKey(row);
+        if (!sourceRowByEventKey.has(eventKey)) sourceRowByEventKey.set(eventKey, row);
         const key = `${eventKey}:${row.marketKey}`;
         const market = marketMap.get(key) ?? {
           eventKey,
@@ -6271,10 +6274,7 @@ export const registerRoutes = (router: Router) => {
         : [];
 
       for (const market of markets) {
-        const sourceRow = result.rows.find((row) => {
-          const rowEventKey = gameEventKey(row);
-          return rowEventKey === market.eventKey;
-        });
+        const sourceRow = sourceRowByEventKey.get(market.eventKey);
         const fallback = market.sport === "MLB"
           ? findMlbPitcherFallback(market, mlbPitcherFallbacks)
           : null;
