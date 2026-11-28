@@ -237,13 +237,19 @@ type NcaambMatchupAnalysis = {
     games: number;
     opponentGames: number;
     offensivePpg: number;
+    defensivePpg: number;
+    scoringMargin: number;
+    opponentOffensivePpg: number;
     opponentDefensivePpg: number;
-    scoringGap: number;
-    blendedPoints: number;
+    opponentScoringMargin: number;
+    scoringComparison: number;
     offensiveFgPct: number;
+    defensiveFgPct: number;
+    shootingMargin: number;
+    opponentOffensiveFgPct: number;
     opponentDefensiveFgPct: number;
-    fieldGoalGap: number;
-    blendedFgPct: number;
+    opponentShootingMargin: number;
+    shootingComparison: number;
     comparisonIndex: number;
   }>;
 };
@@ -6995,7 +7001,7 @@ function App() {
             <div className="notification-card ncaamb-analysis-card">
               <div>
                 <strong>NCAAB Matchup Discrepancies</strong>
-                <span>Season averages through the prior day. The comparison index standardizes and equally weights the scoring and shooting gaps; it is an analysis ranking, not a projected spread.</span>
+                <span>Season averages through the prior day. Each team first receives an independent scoring margin and shooting margin; those margins are then compared with its opponent. The index equally weights the standardized comparisons and is not a projected spread.</span>
               </div>
               <div className="notification-actions ncaamb-analysis-controls">
                 <label>
@@ -7017,13 +7023,20 @@ function App() {
                     <tr>
                       <th>Rank</th>
                       <th>Team / Opponent</th>
-                      <th>Off. PPG</th>
-                      <th>Opp. Def. PPG</th>
-                      <th>Points Gap</th>
-                      <th>Blended Points</th>
-                      <th>Off. FG%</th>
-                      <th>Opp. Def. FG%</th>
-                      <th>FG% Gap</th>
+                      <th>Team PPG</th>
+                      <th>Team PA</th>
+                      <th>Team +/-</th>
+                      <th>Opp. PPG</th>
+                      <th>Opp. PA</th>
+                      <th>Opp. +/-</th>
+                      <th>Scoring Edge</th>
+                      <th>Team FG%</th>
+                      <th>Team Opp. FG%</th>
+                      <th>Team FG +/-</th>
+                      <th>Opp. FG%</th>
+                      <th>Opp. Opp. FG%</th>
+                      <th>Opp. FG +/-</th>
+                      <th>Shooting Edge</th>
                       <th>Index</th>
                     </tr>
                   </thead>
@@ -7033,17 +7046,24 @@ function App() {
                         <td>{index + 1}</td>
                         <td><strong>{row.team}</strong><small>vs {row.opponent} • {row.games}/{row.opponentGames} games</small></td>
                         <td>{row.offensivePpg.toFixed(1)}</td>
+                        <td>{row.defensivePpg.toFixed(1)}</td>
+                        <td>{row.scoringMargin >= 0 ? "+" : ""}{row.scoringMargin.toFixed(1)}</td>
+                        <td>{row.opponentOffensivePpg.toFixed(1)}</td>
                         <td>{row.opponentDefensivePpg.toFixed(1)}</td>
-                        <td className={row.scoringGap >= 0 ? "positive-value" : "negative-value"}>{row.scoringGap >= 0 ? "+" : ""}{row.scoringGap.toFixed(1)}</td>
-                        <td>{row.blendedPoints.toFixed(1)}</td>
+                        <td>{row.opponentScoringMargin >= 0 ? "+" : ""}{row.opponentScoringMargin.toFixed(1)}</td>
+                        <td className={row.scoringComparison >= 0 ? "positive-value" : "negative-value"}>{row.scoringComparison >= 0 ? "+" : ""}{row.scoringComparison.toFixed(1)}</td>
                         <td>{row.offensiveFgPct.toFixed(1)}%</td>
+                        <td>{row.defensiveFgPct.toFixed(1)}%</td>
+                        <td>{row.shootingMargin >= 0 ? "+" : ""}{row.shootingMargin.toFixed(1)} pp</td>
+                        <td>{row.opponentOffensiveFgPct.toFixed(1)}%</td>
                         <td>{row.opponentDefensiveFgPct.toFixed(1)}%</td>
-                        <td className={row.fieldGoalGap >= 0 ? "positive-value" : "negative-value"}>{row.fieldGoalGap >= 0 ? "+" : ""}{row.fieldGoalGap.toFixed(1)} pp</td>
+                        <td>{row.opponentShootingMargin >= 0 ? "+" : ""}{row.opponentShootingMargin.toFixed(1)} pp</td>
+                        <td className={row.shootingComparison >= 0 ? "positive-value" : "negative-value"}>{row.shootingComparison >= 0 ? "+" : ""}{row.shootingComparison.toFixed(1)} pp</td>
                         <td><strong>{row.comparisonIndex >= 0 ? "+" : ""}{row.comparisonIndex.toFixed(2)}</strong></td>
                       </tr>
                     ))}
                     {ncaambAnalysis && ncaambAnalysis.comparisons.length === 0 && (
-                      <tr><td colSpan={10}>No matchups have sufficient season statistics for this date.</td></tr>
+                      <tr><td colSpan={17}>No matchups have sufficient season statistics for this date.</td></tr>
                     )}
                   </tbody>
                 </table>

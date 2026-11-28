@@ -36,13 +36,19 @@ export type NcaambMatchupComparison = {
   games: number;
   opponentGames: number;
   offensivePpg: number;
+  defensivePpg: number;
+  scoringMargin: number;
+  opponentOffensivePpg: number;
   opponentDefensivePpg: number;
-  scoringGap: number;
-  blendedPoints: number;
+  opponentScoringMargin: number;
+  scoringComparison: number;
   offensiveFgPct: number;
+  defensiveFgPct: number;
+  shootingMargin: number;
+  opponentOffensiveFgPct: number;
   opponentDefensiveFgPct: number;
-  fieldGoalGap: number;
-  blendedFgPct: number;
+  opponentShootingMargin: number;
+  shootingComparison: number;
   comparisonIndex: number;
 };
 
@@ -162,9 +168,17 @@ export const buildNcaambMatchupComparisons = (
       const opponentStats = opponentId ? aggregates.get(opponentId) : undefined;
       if (!opponent || !teamStats || !opponentStats || teamStats.games < 1 || opponentStats.games < 1) continue;
       const offensivePpg = teamStats.pointsFor / teamStats.games;
+      const defensivePpg = teamStats.pointsAgainst / teamStats.games;
+      const scoringMargin = offensivePpg - defensivePpg;
+      const opponentOffensivePpg = opponentStats.pointsFor / opponentStats.games;
       const opponentDefensivePpg = opponentStats.pointsAgainst / opponentStats.games;
+      const opponentScoringMargin = opponentOffensivePpg - opponentDefensivePpg;
       const offensiveFgPct = teamStats.fieldGoalsMade / teamStats.fieldGoalsAttempted * 100;
+      const defensiveFgPct = teamStats.opponentFieldGoalsMade / teamStats.opponentFieldGoalsAttempted * 100;
+      const shootingMargin = offensiveFgPct - defensiveFgPct;
+      const opponentOffensiveFgPct = opponentStats.fieldGoalsMade / opponentStats.fieldGoalsAttempted * 100;
       const opponentDefensiveFgPct = opponentStats.opponentFieldGoalsMade / opponentStats.opponentFieldGoalsAttempted * 100;
+      const opponentShootingMargin = opponentOffensiveFgPct - opponentDefensiveFgPct;
       rows.push({
         eventId: event.id,
         startsAt: event.date,
@@ -174,30 +188,36 @@ export const buildNcaambMatchupComparisons = (
         games: teamStats.games,
         opponentGames: opponentStats.games,
         offensivePpg: round(offensivePpg),
+        defensivePpg: round(defensivePpg),
+        scoringMargin: round(scoringMargin),
+        opponentOffensivePpg: round(opponentOffensivePpg),
         opponentDefensivePpg: round(opponentDefensivePpg),
-        scoringGap: round(offensivePpg - opponentDefensivePpg),
-        blendedPoints: round((offensivePpg + opponentDefensivePpg) / 2),
+        opponentScoringMargin: round(opponentScoringMargin),
+        scoringComparison: round(scoringMargin - opponentScoringMargin),
         offensiveFgPct: round(offensiveFgPct),
+        defensiveFgPct: round(defensiveFgPct),
+        shootingMargin: round(shootingMargin),
+        opponentOffensiveFgPct: round(opponentOffensiveFgPct),
         opponentDefensiveFgPct: round(opponentDefensiveFgPct),
-        fieldGoalGap: round(offensiveFgPct - opponentDefensiveFgPct),
-        blendedFgPct: round((offensiveFgPct + opponentDefensiveFgPct) / 2),
+        opponentShootingMargin: round(opponentShootingMargin),
+        shootingComparison: round(shootingMargin - opponentShootingMargin),
         comparisonIndex: 0
       });
     }
   }
-  const scoringValues = rows.map((row) => row.scoringGap);
-  const shootingValues = rows.map((row) => row.fieldGoalGap);
+  const scoringValues = rows.map((row) => row.scoringComparison);
+  const shootingValues = rows.map((row) => row.shootingComparison);
   const scoringMean = mean(scoringValues);
   const shootingMean = mean(shootingValues);
   const scoringDeviation = standardDeviation(scoringValues) || 1;
   const shootingDeviation = standardDeviation(shootingValues) || 1;
   rows.forEach((row) => {
     row.comparisonIndex = round(
-      ((row.scoringGap - scoringMean) / scoringDeviation + (row.fieldGoalGap - shootingMean) / shootingDeviation) / 2,
+      ((row.scoringComparison - scoringMean) / scoringDeviation + (row.shootingComparison - shootingMean) / shootingDeviation) / 2,
       2
     );
   });
-  rows.sort((left, right) => right.comparisonIndex - left.comparisonIndex || right.scoringGap - left.scoringGap);
+  rows.sort((left, right) => right.comparisonIndex - left.comparisonIndex || right.scoringComparison - left.scoringComparison);
   const through = new Date(`${date}T12:00:00Z`);
   through.setUTCDate(through.getUTCDate() - 1);
   return {
